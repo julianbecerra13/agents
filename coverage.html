@@ -1,0 +1,930 @@
+
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+		<title>users: Go Coverage Report</title>
+		<style>
+			body {
+				background: black;
+				color: rgb(80, 80, 80);
+			}
+			body, pre, #legend span {
+				font-family: Menlo, monospace;
+				font-weight: bold;
+			}
+			#topbar {
+				background: black;
+				position: fixed;
+				top: 0; left: 0; right: 0;
+				height: 42px;
+				border-bottom: 1px solid rgb(80, 80, 80);
+			}
+			#content {
+				margin-top: 50px;
+			}
+			#nav, #legend {
+				float: left;
+				margin-left: 10px;
+			}
+			#legend {
+				margin-top: 12px;
+			}
+			#nav {
+				margin-top: 10px;
+			}
+			#legend span {
+				margin: 0 5px;
+			}
+			.cov0 { color: rgb(192, 0, 0) }
+.cov1 { color: rgb(128, 128, 128) }
+.cov2 { color: rgb(116, 140, 131) }
+.cov3 { color: rgb(104, 152, 134) }
+.cov4 { color: rgb(92, 164, 137) }
+.cov5 { color: rgb(80, 176, 140) }
+.cov6 { color: rgb(68, 188, 143) }
+.cov7 { color: rgb(56, 200, 146) }
+.cov8 { color: rgb(44, 212, 149) }
+.cov9 { color: rgb(32, 224, 152) }
+.cov10 { color: rgb(20, 236, 155) }
+
+		</style>
+	</head>
+	<body>
+		<div id="topbar">
+			<div id="nav">
+				<select id="files">
+				
+				<option value="file0">users-service/cmd/users/main.go (0.0%)</option>
+				
+				<option value="file1">users-service/internal/http/handlers.go (72.9%)</option>
+				
+				<option value="file2">users-service/internal/http/middleware.go (0.0%)</option>
+				
+				<option value="file3">users-service/internal/store/mem.go (0.0%)</option>
+				
+				<option value="file4">users-service/internal/validation/validate.go (90.4%)</option>
+				
+				<option value="file5">users-service/pkg/response/response.go (0.0%)</option>
+				
+				</select>
+			</div>
+			<div id="legend">
+				<span>not tracked</span>
+			
+				<span class="cov0">not covered</span>
+				<span class="cov8">covered</span>
+			
+			</div>
+		</div>
+		<div id="content">
+		
+		<pre class="file" id="file0" style="display: none">package main
+
+import (
+        "context"
+        "fmt"
+        "log/slog"
+        "net/http"
+        "os"
+        "os/signal"
+        "strconv"
+        "syscall"
+        "time"
+
+        httpHandlers "users-service/internal/http"
+        "users-service/internal/store"
+)
+
+func main() <span class="cov0" title="0">{
+        // Configurar logger estructurado
+        logger := slog.New(slog.NewJSONHandler(os.Stdout, &amp;slog.HandlerOptions{
+                Level: slog.LevelInfo,
+        }))
+
+        // Leer configuración de variables de entorno
+        config := loadConfig(logger)
+        
+        // Crear store en memoria
+        userStore := store.NewMemoryStore()
+        
+        // Crear servidor con dependencias
+        server := httpHandlers.NewServer(userStore, logger, config.BcryptCost)
+        
+        // Configurar rutas
+        mux := setupRoutes(server, logger)
+        
+        // Configurar servidor HTTP
+        httpServer := &amp;http.Server{
+                Addr:              fmt.Sprintf(":%d", config.Port),
+                Handler:           mux,
+                ReadHeaderTimeout: 10 * time.Second,
+                WriteTimeout:      10 * time.Second,
+                IdleTimeout:       120 * time.Second,
+                MaxHeaderBytes:    1 &lt;&lt; 20, // 1 MB
+        }
+
+        // Canal para manejar señales del sistema
+        signalChan := make(chan os.Signal, 1)
+        signal.Notify(signalChan, syscall.SIGINT, syscall.SIGTERM)
+
+        // Iniciar servidor en goroutine
+        go func() </span><span class="cov0" title="0">{
+                logger.Info("Starting server",
+                        "port", config.Port,
+                        "bcrypt_cost", config.BcryptCost,
+                )
+                
+                if err := httpServer.ListenAndServe(); err != nil &amp;&amp; err != http.ErrServerClosed </span><span class="cov0" title="0">{
+                        logger.Error("Server failed to start", "error", err)
+                        os.Exit(1)
+                }</span>
+        }()
+
+        <span class="cov0" title="0">logger.Info("Server started successfully",
+                "port", config.Port,
+                "healthz", fmt.Sprintf("http://localhost:%d/healthz", config.Port),
+                "register", fmt.Sprintf("http://localhost:%d/v1/users/register", config.Port),
+        )
+
+        // Esperar señal de shutdown
+        &lt;-signalChan
+        logger.Info("Received shutdown signal, gracefully shutting down...")
+
+        // Graceful shutdown con timeout
+        ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+        defer cancel()
+
+        if err := httpServer.Shutdown(ctx); err != nil </span><span class="cov0" title="0">{
+                logger.Error("Server forced to shutdown", "error", err)
+                os.Exit(1)
+        }</span>
+
+        <span class="cov0" title="0">logger.Info("Server shutdown completed")</span>
+}
+
+// Config contiene la configuración del servidor
+type Config struct {
+        Port       int
+        BcryptCost int
+}
+
+// loadConfig carga la configuración desde variables de entorno
+func loadConfig(logger *slog.Logger) Config <span class="cov0" title="0">{
+        config := Config{
+                Port:       8080, // default
+                BcryptCost: 12,   // default bcrypt cost
+        }
+
+        // Leer PORT
+        if portStr := os.Getenv("PORT"); portStr != "" </span><span class="cov0" title="0">{
+                if port, err := strconv.Atoi(portStr); err == nil &amp;&amp; port &gt; 0 &amp;&amp; port &lt;= 65535 </span><span class="cov0" title="0">{
+                        config.Port = port
+                }</span> else<span class="cov0" title="0"> {
+                        logger.Warn("Invalid PORT value, using default", "port", portStr, "default", config.Port)
+                }</span>
+        }
+
+        // Leer BCRYPT_COST
+        <span class="cov0" title="0">if costStr := os.Getenv("BCRYPT_COST"); costStr != "" </span><span class="cov0" title="0">{
+                if cost, err := strconv.Atoi(costStr); err == nil &amp;&amp; cost &gt;= 4 &amp;&amp; cost &lt;= 31 </span><span class="cov0" title="0">{
+                        config.BcryptCost = cost
+                }</span> else<span class="cov0" title="0"> {
+                        logger.Warn("Invalid BCRYPT_COST value, using default", "cost", costStr, "default", config.BcryptCost)
+                }</span>
+        }
+
+        <span class="cov0" title="0">return config</span>
+}
+
+// setupRoutes configura las rutas del servidor con middleware
+func setupRoutes(server *httpHandlers.Server, logger *slog.Logger) http.Handler <span class="cov0" title="0">{
+        mux := http.NewServeMux()
+
+        // Registrar rutas
+        mux.HandleFunc("/healthz", server.HealthzHandler)
+        mux.HandleFunc("/v1/users/register", server.RegisterHandler)
+        mux.HandleFunc("/v1/users/stats", server.GetUsersHandler) // Para debug/testing
+
+        // Aplicar middleware en orden
+        var handler http.Handler = mux
+        
+        // Security headers
+        handler = httpHandlers.SecurityMiddleware()(handler)
+        
+        // CORS
+        handler = httpHandlers.CORSMiddleware()(handler)
+        
+        // Timeout
+        handler = httpHandlers.TimeoutMiddleware(30*time.Second)(handler)
+        
+        // Recovery (debe estar antes del logging para capturar panics)
+        handler = httpHandlers.RecoveryMiddleware(logger)(handler)
+        
+        // Logging (debe ser el último middleware para loguear todo)
+        handler = httpHandlers.LoggingMiddleware(logger)(handler)
+
+        return handler
+}</pre>
+		
+		<pre class="file" id="file1" style="display: none">package http
+
+import (
+        "crypto/rand"
+        "encoding/hex"
+        "encoding/json"
+        "fmt"
+        "log/slog"
+        "net/http"
+        "time"
+
+        "golang.org/x/crypto/bcrypt"
+
+        "users-service/internal/core"
+        "users-service/internal/store"
+        "users-service/internal/validation"
+        "users-service/pkg/response"
+)
+
+// Server contiene las dependencias para los handlers
+type Server struct {
+        store      *store.MemoryStore
+        logger     *slog.Logger
+        bcryptCost int
+}
+
+// NewServer crea una nueva instancia del servidor
+func NewServer(store *store.MemoryStore, logger *slog.Logger, bcryptCost int) *Server <span class="cov8" title="1">{
+        return &amp;Server{
+                store:      store,
+                logger:     logger,
+                bcryptCost: bcryptCost,
+        }
+}</span>
+
+// HealthzHandler maneja el endpoint de salud del servicio
+func (s *Server) HealthzHandler(w http.ResponseWriter, r *http.Request) <span class="cov8" title="1">{
+        healthResp := core.HealthResponse{OK: true}
+        
+        if err := response.Success(w, healthResp); err != nil </span><span class="cov0" title="0">{
+                s.logger.Error("Failed to encode health response", "error", err)
+        }</span>
+}
+
+// RegisterHandler maneja el registro de nuevos usuarios
+func (s *Server) RegisterHandler(w http.ResponseWriter, r *http.Request) <span class="cov8" title="1">{
+        // Solo aceptar método POST
+        if r.Method != http.MethodPost </span><span class="cov8" title="1">{
+                response.Error(w, s.logger, http.StatusMethodNotAllowed, "Método no permitido")
+                return
+        }</span>
+
+        // Verificar Content-Type
+        <span class="cov8" title="1">contentType := r.Header.Get("Content-Type")
+        if contentType != "application/json" </span><span class="cov8" title="1">{
+                response.BadRequest(w, s.logger, "Content-Type debe ser application/json")
+                return
+        }</span>
+
+        // Decodificar la solicitud
+        <span class="cov8" title="1">var req core.RegisterRequest
+        if err := json.NewDecoder(r.Body).Decode(&amp;req); err != nil </span><span class="cov8" title="1">{
+                response.BadRequest(w, s.logger, "JSON inválido en el cuerpo de la solicitud")
+                return
+        }</span>
+
+        // Sanitizar entradas
+        <span class="cov8" title="1">req.Name = validation.SanitizeName(req.Name)
+        req.Email = validation.SanitizeEmail(req.Email)
+
+        // Validar la solicitud
+        if validationErrors := validation.ValidateRegistrationRequest(req.Name, req.Email, req.Password); validationErrors.HasErrors() </span><span class="cov8" title="1">{
+                var details []string
+                for _, err := range validationErrors </span><span class="cov8" title="1">{
+                        details = append(details, err.Message)
+                }</span>
+                <span class="cov8" title="1">response.BadRequest(w, s.logger, "Datos de entrada inválidos", details...)
+                return</span>
+        }
+
+        // Verificar si el email ya existe
+        <span class="cov8" title="1">if s.store.EmailExists(req.Email) </span><span class="cov8" title="1">{
+                response.Conflict(w, s.logger, "Este correo electrónico ya está registrado")
+                return
+        }</span>
+
+        // Generar hash de la contraseña
+        <span class="cov8" title="1">passwordHash, err := bcrypt.GenerateFromPassword([]byte(req.Password), s.bcryptCost)
+        if err != nil </span><span class="cov0" title="0">{
+                s.logger.Error("Failed to hash password", "error", err)
+                response.InternalServerError(w, s.logger, "Error interno del servidor")
+                return
+        }</span>
+
+        // Generar ID único para el usuario
+        <span class="cov8" title="1">userID, err := generateUserID()
+        if err != nil </span><span class="cov0" title="0">{
+                s.logger.Error("Failed to generate user ID", "error", err)
+                response.InternalServerError(w, s.logger, "Error interno del servidor")
+                return
+        }</span>
+
+        // Crear usuario
+        <span class="cov8" title="1">user := &amp;core.User{
+                ID:           userID,
+                Name:         req.Name,
+                Email:        req.Email,
+                PasswordHash: string(passwordHash),
+                CreatedAt:    time.Now().UTC(),
+        }
+
+        // Guardar en el store
+        if err := s.store.CreateUser(user); err != nil </span><span class="cov0" title="0">{
+                if err == store.ErrEmailExists </span><span class="cov0" title="0">{
+                        response.Conflict(w, s.logger, "Este correo electrónico ya está registrado")
+                        return
+                }</span>
+                <span class="cov0" title="0">s.logger.Error("Failed to create user", "error", err)
+                response.InternalServerError(w, s.logger, "Error interno del servidor")
+                return</span>
+        }
+
+        // Crear respuesta exitosa
+        <span class="cov8" title="1">registerResp := core.RegisterResponse{
+                ID:        user.ID,
+                Name:      user.Name,
+                Email:     user.Email,
+                CreatedAt: user.CreatedAt,
+                Message:   "Usuario registrado exitosamente",
+        }
+
+        // Log de éxito (sin datos sensibles)
+        s.logger.Info("User registered successfully",
+                "user_id", user.ID,
+                "email", user.Email,
+                "name", user.Name,
+        )
+
+        if err := response.Created(w, registerResp); err != nil </span><span class="cov0" title="0">{
+                s.logger.Error("Failed to encode register response", "error", err)
+        }</span>
+}
+
+// GetUsersHandler maneja la obtención de estadísticas de usuarios (para debug/testing)
+func (s *Server) GetUsersHandler(w http.ResponseWriter, r *http.Request) <span class="cov8" title="1">{
+        // Solo aceptar método GET
+        if r.Method != http.MethodGet </span><span class="cov8" title="1">{
+                response.Error(w, s.logger, http.StatusMethodNotAllowed, "Método no permitido")
+                return
+        }</span>
+
+        <span class="cov8" title="1">count := s.store.GetUserCount()
+        stats := map[string]interface{}{
+                "total_users": count,
+                "timestamp":   time.Now().UTC(),
+        }
+
+        if err := response.Success(w, stats); err != nil </span><span class="cov0" title="0">{
+                s.logger.Error("Failed to encode users stats response", "error", err)
+        }</span>
+}
+
+// generateUserID genera un ID único para el usuario
+func generateUserID() (string, error) <span class="cov8" title="1">{
+        bytes := make([]byte, 16)
+        if _, err := rand.Read(bytes); err != nil </span><span class="cov0" title="0">{
+                return "", fmt.Errorf("failed to generate random bytes: %w", err)
+        }</span>
+        <span class="cov8" title="1">return hex.EncodeToString(bytes), nil</span>
+}</pre>
+		
+		<pre class="file" id="file2" style="display: none">package http
+
+import (
+        "context"
+        "log/slog"
+        "net/http"
+        "runtime/debug"
+        "time"
+)
+
+// LoggingMiddleware proporciona logging estructurado para todas las requests
+func LoggingMiddleware(logger *slog.Logger) func(http.Handler) http.Handler <span class="cov0" title="0">{
+        return func(next http.Handler) http.Handler </span><span class="cov0" title="0">{
+                return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) </span><span class="cov0" title="0">{
+                        start := time.Now()
+
+                        // Wrapper para capturar el status code
+                        ww := &amp;responseWriter{
+                                ResponseWriter: w,
+                                statusCode:     http.StatusOK,
+                        }
+
+                        // Ejecutar siguiente handler
+                        next.ServeHTTP(ww, r)
+
+                        // Log de la request
+                        duration := time.Since(start)
+                        logger.Info("HTTP request",
+                                "method", r.Method,
+                                "path", r.URL.Path,
+                                "status", ww.statusCode,
+                                "duration_ms", duration.Milliseconds(),
+                                "user_agent", r.UserAgent(),
+                                "remote_addr", r.RemoteAddr,
+                        )
+                }</span>)
+        }
+}
+
+// RecoveryMiddleware recupera de panics y devuelve error 500
+func RecoveryMiddleware(logger *slog.Logger) func(http.Handler) http.Handler <span class="cov0" title="0">{
+        return func(next http.Handler) http.Handler </span><span class="cov0" title="0">{
+                return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) </span><span class="cov0" title="0">{
+                        defer func() </span><span class="cov0" title="0">{
+                                if err := recover(); err != nil </span><span class="cov0" title="0">{
+                                        logger.Error("Panic recovered",
+                                                "error", err,
+                                                "method", r.Method,
+                                                "path", r.URL.Path,
+                                                "stack", string(debug.Stack()),
+                                        )
+
+                                        // No exponer detalles del panic al cliente
+                                        http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+                                }</span>
+                        }()
+
+                        <span class="cov0" title="0">next.ServeHTTP(w, r)</span>
+                })
+        }
+}
+
+// TimeoutMiddleware añade timeout a las requests
+func TimeoutMiddleware(timeout time.Duration) func(http.Handler) http.Handler <span class="cov0" title="0">{
+        return func(next http.Handler) http.Handler </span><span class="cov0" title="0">{
+                return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) </span><span class="cov0" title="0">{
+                        ctx, cancel := context.WithTimeout(r.Context(), timeout)
+                        defer cancel()
+
+                        r = r.WithContext(ctx)
+                        next.ServeHTTP(w, r)
+                }</span>)
+        }
+}
+
+// CORSMiddleware añade headers CORS básicos
+func CORSMiddleware() func(http.Handler) http.Handler <span class="cov0" title="0">{
+        return func(next http.Handler) http.Handler </span><span class="cov0" title="0">{
+                return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) </span><span class="cov0" title="0">{
+                        w.Header().Set("Access-Control-Allow-Origin", "*")
+                        w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+                        w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+
+                        if r.Method == "OPTIONS" </span><span class="cov0" title="0">{
+                                w.WriteHeader(http.StatusOK)
+                                return
+                        }</span>
+
+                        <span class="cov0" title="0">next.ServeHTTP(w, r)</span>
+                })
+        }
+}
+
+// SecurityMiddleware añade headers de seguridad básicos
+func SecurityMiddleware() func(http.Handler) http.Handler <span class="cov0" title="0">{
+        return func(next http.Handler) http.Handler </span><span class="cov0" title="0">{
+                return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) </span><span class="cov0" title="0">{
+                        w.Header().Set("X-Content-Type-Options", "nosniff")
+                        w.Header().Set("X-Frame-Options", "DENY")
+                        w.Header().Set("X-XSS-Protection", "1; mode=block")
+                        w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+
+                        next.ServeHTTP(w, r)
+                }</span>)
+        }
+}
+
+// responseWriter wrapper para capturar status code
+type responseWriter struct {
+        http.ResponseWriter
+        statusCode int
+}
+
+func (rw *responseWriter) WriteHeader(code int) <span class="cov0" title="0">{
+        rw.statusCode = code
+        rw.ResponseWriter.WriteHeader(code)
+}</pre>
+		
+		<pre class="file" id="file3" style="display: none">package store
+
+import (
+        "errors"
+        "sync"
+        "users-service/internal/core"
+)
+
+var (
+        ErrUserExists    = errors.New("user already exists")
+        ErrUserNotFound  = errors.New("user not found")
+        ErrEmailExists   = errors.New("email already exists")
+)
+
+// MemoryStore implementa almacenamiento en memoria para usuarios
+type MemoryStore struct {
+        users     map[string]*core.User // ID -&gt; User
+        emails    map[string]string     // Email -&gt; ID
+        mu        sync.RWMutex
+}
+
+// NewMemoryStore crea una nueva instancia del store en memoria
+func NewMemoryStore() *MemoryStore <span class="cov0" title="0">{
+        return &amp;MemoryStore{
+                users:  make(map[string]*core.User),
+                emails: make(map[string]string),
+        }
+}</span>
+
+// CreateUser crea un nuevo usuario
+func (s *MemoryStore) CreateUser(user *core.User) error <span class="cov0" title="0">{
+        s.mu.Lock()
+        defer s.mu.Unlock()
+
+        // Verificar si el email ya existe
+        if _, exists := s.emails[user.Email]; exists </span><span class="cov0" title="0">{
+                return ErrEmailExists
+        }</span>
+
+        // Verificar si el ID ya existe
+        <span class="cov0" title="0">if _, exists := s.users[user.ID]; exists </span><span class="cov0" title="0">{
+                return ErrUserExists
+        }</span>
+
+        // Guardar usuario
+        <span class="cov0" title="0">s.users[user.ID] = user
+        s.emails[user.Email] = user.ID
+
+        return nil</span>
+}
+
+// GetUserByEmail obtiene un usuario por su email
+func (s *MemoryStore) GetUserByEmail(email string) (*core.User, error) <span class="cov0" title="0">{
+        s.mu.RLock()
+        defer s.mu.RUnlock()
+
+        userID, exists := s.emails[email]
+        if !exists </span><span class="cov0" title="0">{
+                return nil, ErrUserNotFound
+        }</span>
+
+        <span class="cov0" title="0">user, exists := s.users[userID]
+        if !exists </span><span class="cov0" title="0">{
+                return nil, ErrUserNotFound
+        }</span>
+
+        <span class="cov0" title="0">return user, nil</span>
+}
+
+// GetUserByID obtiene un usuario por su ID
+func (s *MemoryStore) GetUserByID(id string) (*core.User, error) <span class="cov0" title="0">{
+        s.mu.RLock()
+        defer s.mu.RUnlock()
+
+        user, exists := s.users[id]
+        if !exists </span><span class="cov0" title="0">{
+                return nil, ErrUserNotFound
+        }</span>
+
+        <span class="cov0" title="0">return user, nil</span>
+}
+
+// EmailExists verifica si un email ya está registrado
+func (s *MemoryStore) EmailExists(email string) bool <span class="cov0" title="0">{
+        s.mu.RLock()
+        defer s.mu.RUnlock()
+
+        _, exists := s.emails[email]
+        return exists
+}</span>
+
+// GetUserCount retorna el número total de usuarios registrados
+func (s *MemoryStore) GetUserCount() int <span class="cov0" title="0">{
+        s.mu.RLock()
+        defer s.mu.RUnlock()
+
+        return len(s.users)
+}</pre>
+		
+		<pre class="file" id="file4" style="display: none">package validation
+
+import (
+        "fmt"
+        "net/mail"
+        "regexp"
+        "strings"
+        "unicode"
+)
+
+// ValidationError representa un error de validación
+type ValidationError struct {
+        Field   string `json:"field"`
+        Message string `json:"message"`
+}
+
+func (e ValidationError) Error() string <span class="cov8" title="1">{
+        return fmt.Sprintf("%s: %s", e.Field, e.Message)
+}</span>
+
+// ValidationErrors representa múltiples errores de validación
+type ValidationErrors []ValidationError
+
+func (ve ValidationErrors) Error() string <span class="cov0" title="0">{
+        if len(ve) == 0 </span><span class="cov0" title="0">{
+                return ""
+        }</span>
+        
+        <span class="cov0" title="0">var messages []string
+        for _, err := range ve </span><span class="cov0" title="0">{
+                messages = append(messages, err.Error())
+        }</span>
+        <span class="cov0" title="0">return strings.Join(messages, "; ")</span>
+}
+
+func (ve ValidationErrors) HasErrors() bool <span class="cov0" title="0">{
+        return len(ve) &gt; 0
+}</span>
+
+// ValidateEmail valida el formato del email
+func ValidateEmail(email string) error <span class="cov8" title="1">{
+        if email == "" </span><span class="cov8" title="1">{
+                return ValidationError{Field: "email", Message: "el correo electrónico es obligatorio"}
+        }</span>
+
+        // Limpiar espacios
+        <span class="cov8" title="1">email = strings.TrimSpace(email)
+        
+        // Verificar longitud máxima
+        if len(email) &gt; 254 </span><span class="cov8" title="1">{
+                return ValidationError{Field: "email", Message: "el correo electrónico es demasiado largo (máximo 254 caracteres)"}
+        }</span>
+
+        // Usar la función estándar de Go para validar el formato
+        <span class="cov8" title="1">_, err := mail.ParseAddress(email)
+        if err != nil </span><span class="cov8" title="1">{
+                return ValidationError{Field: "email", Message: "el formato del correo electrónico es inválido"}
+        }</span>
+
+        <span class="cov8" title="1">return nil</span>
+}
+
+// ValidatePassword valida que la contraseña cumpla los criterios de seguridad
+func ValidatePassword(password string) error <span class="cov8" title="1">{
+        if password == "" </span><span class="cov8" title="1">{
+                return ValidationError{Field: "password", Message: "la contraseña es obligatoria"}
+        }</span>
+
+        // Verificar longitud mínima
+        <span class="cov8" title="1">if len(password) &lt; 8 </span><span class="cov8" title="1">{
+                return ValidationError{Field: "password", Message: "la contraseña debe tener al menos 8 caracteres"}
+        }</span>
+
+        // Verificar longitud máxima (para prevenir ataques DoS)
+        <span class="cov8" title="1">if len(password) &gt; 128 </span><span class="cov8" title="1">{
+                return ValidationError{Field: "password", Message: "la contraseña es demasiado larga (máximo 128 caracteres)"}
+        }</span>
+
+        <span class="cov8" title="1">var (
+                hasUpper   = false
+                hasLower   = false
+                hasNumber  = false
+                hasSpecial = false
+        )
+
+        // Caracteres especiales permitidos
+        specialChars := "!@#$%^&amp;*()_+-=[]{}|;:,.&lt;&gt;?"
+
+        for _, char := range password </span><span class="cov8" title="1">{
+                switch </span>{
+                case unicode.IsUpper(char):<span class="cov8" title="1">
+                        hasUpper = true</span>
+                case unicode.IsLower(char):<span class="cov8" title="1">
+                        hasLower = true</span>
+                case unicode.IsNumber(char):<span class="cov8" title="1">
+                        hasNumber = true</span>
+                case strings.ContainsRune(specialChars, char):<span class="cov8" title="1">
+                        hasSpecial = true</span>
+                }
+        }
+
+        <span class="cov8" title="1">var errors []string
+        if !hasUpper </span><span class="cov8" title="1">{
+                errors = append(errors, "al menos una letra mayúscula")
+        }</span>
+        <span class="cov8" title="1">if !hasLower </span><span class="cov8" title="1">{
+                errors = append(errors, "al menos una letra minúscula")
+        }</span>
+        <span class="cov8" title="1">if !hasNumber </span><span class="cov8" title="1">{
+                errors = append(errors, "al menos un número")
+        }</span>
+        <span class="cov8" title="1">if !hasSpecial </span><span class="cov8" title="1">{
+                errors = append(errors, "al menos un carácter especial (!@#$%^&amp;*()_+-=[]{}|;:,.&lt;&gt;?)")
+        }</span>
+
+        <span class="cov8" title="1">if len(errors) &gt; 0 </span><span class="cov8" title="1">{
+                message := "la contraseña debe contener: " + strings.Join(errors, ", ")
+                return ValidationError{Field: "password", Message: message}
+        }</span>
+
+        <span class="cov8" title="1">return nil</span>
+}
+
+// ValidateName valida el nombre del usuario
+func ValidateName(name string) error <span class="cov8" title="1">{
+        if name == "" </span><span class="cov8" title="1">{
+                return ValidationError{Field: "name", Message: "el nombre es obligatorio"}
+        }</span>
+
+        // Limpiar espacios al inicio y final
+        <span class="cov8" title="1">name = strings.TrimSpace(name)
+        
+        if name == "" </span><span class="cov8" title="1">{
+                return ValidationError{Field: "name", Message: "el nombre no puede estar vacío"}
+        }</span>
+
+        // Verificar longitud mínima
+        <span class="cov8" title="1">if len(name) &lt; 2 </span><span class="cov8" title="1">{
+                return ValidationError{Field: "name", Message: "el nombre debe tener al menos 2 caracteres"}
+        }</span>
+
+        // Verificar longitud máxima
+        <span class="cov8" title="1">if len(name) &gt; 100 </span><span class="cov8" title="1">{
+                return ValidationError{Field: "name", Message: "el nombre es demasiado largo (máximo 100 caracteres)"}
+        }</span>
+
+        // Validar que solo contenga letras, espacios, guiones y apostrofes
+        <span class="cov8" title="1">validNameRegex := regexp.MustCompile(`^[a-zA-ZÀ-ÿñÑ\s\-']+$`)
+        if !validNameRegex.MatchString(name) </span><span class="cov8" title="1">{
+                return ValidationError{Field: "name", Message: "el nombre solo puede contener letras, espacios, guiones y apostrofes"}
+        }</span>
+
+        <span class="cov8" title="1">return nil</span>
+}
+
+// ValidateRegistrationRequest valida una solicitud completa de registro
+func ValidateRegistrationRequest(name, email, password string) ValidationErrors <span class="cov8" title="1">{
+        var errors ValidationErrors
+
+        if err := ValidateName(name); err != nil </span><span class="cov8" title="1">{
+                if ve, ok := err.(ValidationError); ok </span><span class="cov8" title="1">{
+                        errors = append(errors, ve)
+                }</span>
+        }
+
+        <span class="cov8" title="1">if err := ValidateEmail(email); err != nil </span><span class="cov8" title="1">{
+                if ve, ok := err.(ValidationError); ok </span><span class="cov8" title="1">{
+                        errors = append(errors, ve)
+                }</span>
+        }
+
+        <span class="cov8" title="1">if err := ValidatePassword(password); err != nil </span><span class="cov8" title="1">{
+                if ve, ok := err.(ValidationError); ok </span><span class="cov8" title="1">{
+                        errors = append(errors, ve)
+                }</span>
+        }
+
+        <span class="cov8" title="1">return errors</span>
+}
+
+// SanitizeName limpia y normaliza el nombre
+func SanitizeName(name string) string <span class="cov8" title="1">{
+        // Remover espacios extra al inicio y final
+        name = strings.TrimSpace(name)
+        
+        // Normalizar espacios múltiples a uno solo
+        spaceRegex := regexp.MustCompile(`\s+`)
+        name = spaceRegex.ReplaceAllString(name, " ")
+        
+        return name
+}</span>
+
+// SanitizeEmail limpia y normaliza el email
+func SanitizeEmail(email string) string <span class="cov8" title="1">{
+        // Remover espacios y convertir a minúsculas
+        return strings.ToLower(strings.TrimSpace(email))
+}</pre>
+		
+		<pre class="file" id="file5" style="display: none">package response
+
+import (
+        "encoding/json"
+        "log/slog"
+        "net/http"
+)
+
+// JSON envía una respuesta JSON con el status code especificado
+func JSON(w http.ResponseWriter, statusCode int, data interface{}) error <span class="cov0" title="0">{
+        w.Header().Set("Content-Type", "application/json")
+        w.WriteHeader(statusCode)
+        
+        if err := json.NewEncoder(w).Encode(data); err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        
+        <span class="cov0" title="0">return nil</span>
+}
+
+// Error envía una respuesta de error JSON
+func Error(w http.ResponseWriter, logger *slog.Logger, statusCode int, message string, details ...string) <span class="cov0" title="0">{
+        errorResp := map[string]interface{}{
+                "error":   http.StatusText(statusCode),
+                "message": message,
+        }
+
+        // Agregar detalles adicionales si se proporcionan
+        if len(details) &gt; 0 </span><span class="cov0" title="0">{
+                errorResp["details"] = details
+        }</span>
+
+        // Log del error (sin incluir detalles sensibles)
+        <span class="cov0" title="0">logger.Error("HTTP error response",
+                "status_code", statusCode,
+                "message", message,
+        )
+
+        if err := JSON(w, statusCode, errorResp); err != nil </span><span class="cov0" title="0">{
+                logger.Error("Failed to encode error response", "error", err)
+                // Fallback a respuesta de texto plano
+                http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+        }</span>
+}
+
+// BadRequest envía una respuesta 400 Bad Request
+func BadRequest(w http.ResponseWriter, logger *slog.Logger, message string, details ...string) <span class="cov0" title="0">{
+        Error(w, logger, http.StatusBadRequest, message, details...)
+}</span>
+
+// Unauthorized envía una respuesta 401 Unauthorized
+func Unauthorized(w http.ResponseWriter, logger *slog.Logger, message string) <span class="cov0" title="0">{
+        Error(w, logger, http.StatusUnauthorized, message)
+}</span>
+
+// Forbidden envía una respuesta 403 Forbidden
+func Forbidden(w http.ResponseWriter, logger *slog.Logger, message string) <span class="cov0" title="0">{
+        Error(w, logger, http.StatusForbidden, message)
+}</span>
+
+// NotFound envía una respuesta 404 Not Found
+func NotFound(w http.ResponseWriter, logger *slog.Logger, message string) <span class="cov0" title="0">{
+        Error(w, logger, http.StatusNotFound, message)
+}</span>
+
+// Conflict envía una respuesta 409 Conflict
+func Conflict(w http.ResponseWriter, logger *slog.Logger, message string) <span class="cov0" title="0">{
+        Error(w, logger, http.StatusConflict, message)
+}</span>
+
+// InternalServerError envía una respuesta 500 Internal Server Error
+func InternalServerError(w http.ResponseWriter, logger *slog.Logger, message string) <span class="cov0" title="0">{
+        Error(w, logger, http.StatusInternalServerError, message)
+}</span>
+
+// Success envía una respuesta de éxito con datos
+func Success(w http.ResponseWriter, data interface{}) error <span class="cov0" title="0">{
+        return JSON(w, http.StatusOK, data)
+}</span>
+
+// Created envía una respuesta 201 Created con datos
+func Created(w http.ResponseWriter, data interface{}) error <span class="cov0" title="0">{
+        return JSON(w, http.StatusCreated, data)
+}</pre>
+		
+		</div>
+	</body>
+	<script>
+	(function() {
+		var files = document.getElementById('files');
+		var visible;
+		files.addEventListener('change', onChange, false);
+		function select(part) {
+			if (visible)
+				visible.style.display = 'none';
+			visible = document.getElementById(part);
+			if (!visible)
+				return;
+			files.value = part;
+			visible.style.display = 'block';
+			location.hash = part;
+		}
+		function onChange() {
+			select(files.value);
+			window.scrollTo(0, 0);
+		}
+		if (location.hash != "") {
+			select(location.hash.substr(1));
+		}
+		if (!visible) {
+			select("file0");
+		}
+	})();
+	</script>
+</html>
